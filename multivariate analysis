@@ -1,0 +1,214 @@
+library(readxl)
+library(dplyr)
+library(tidyverse)
+library(psych)
+library(lavaan)
+library(cluster)
+library(factoextra)
+library(nnet)
+library(psych)
+library(cluster)
+library(ggplot2)
+library(rstatix)
+library(car)
+library(MASS)
+library(biotools)
+library(fmsb)
+data=read_excel("C:/Users/user/Downloads/data.xlsx")
+data=data[-c(1:4)]
+data1=data %>%
+  dplyr::select(-c(
+    "q3_other", "q4_88_text", "q6_h", "q6_m", "q7_h", "q7_m", "q8_88_text", "q9_88_text", "q10_88_text", 
+    "q11_88_text", "q12_1", "q12_2", "q12_3", "q12_4", "q12_5", "q12_6", "q12_7", "q12_8_text",
+    "q13_01_1", "q13_02_1", "q13_02_2", "q13_02_3", "q13_02_4", "q13_02_5", "q13_02_6", "q13_02_7", "q13_02_8", "q13_02_8_text", "q13_02_9", "q13_02_10", 
+    "q13_03_1", "q13_03_2", "q13_03_3", "q13_03_4", "q13_03_5", "q13_03_5_text", "q13_03_6", "q13_03_7", 
+    "q13_04_1", "q13_04_2", "q13_04_3", "q13_04_4", "q13_04_5", "q13_04_6", "q13_04_7", "q13_04_8", "q13_04_8_text", "q13_04_9", "q13_04_10",
+    "q13_05_1", "q13_05_2", "q13_05_3", "q13_05_4", "q13_05_5", "q13_05_5_text", "q13_05_6", "q13_05_7",
+    "q14_01_1", "q14_01_2", "q14_01_3", "q14_01_4", "q14_01_5", "q14_01_5_text", 
+    "q14_02_1", "q14_02_2", "q14_02_3", "q14_02_4", "q14_02_5", "q14_02_5_text", 
+    "q14_03_1", "q14_03_2", "q14_03_3", "q14_03_4", "q14_03_4_text",
+    "q15_01"  , "q15_02_1", "q15_02_2", "q15_02_3", "q15_02_4", "q15_02_5", "q15_02_6", "q15_02_7", "q15_02_8", "q15_02_9", "q15_02_10", "q15_02_11", "q15_02_12", "q15_02_13", "q15_02_13_text",
+    "q15_03_1", "q21a_1", "q21a_2", "q21a_3", "q21a_4", "q21a_5", "q21a_6", "q21a_6_text", 
+    "q28_4_text", "q29_5_text", "q37a", "q40_1", "q41_1", "q42_1", "rq21a", "rq37a", "qrq2", "rrq2", "weight", "r"
+  ))
+#處理跳答題
+data1$skip_q17 <- ifelse(data1$q16 == 2, TRUE, FALSE)  
+data1$skip_q19 <- ifelse(data1$q18 == 2, TRUE, FALSE)  
+q17_data <- subset(data1,skip_q17 == FALSE)[,c("q17_01","q17_02")]
+q19_data <- subset(data1,skip_q19 == FALSE)[,c("q19_01","q19_02")]
+data_A <- data1 %>% filter(q28_5 == 1)
+data_B <- data1 %>% filter(is.na(q28_5))
+vars_q29_36 <- c("q29_1","q29_2","q29_3","q29_4","q29_5",
+                 "q30_1","q31_1","q32_1","q33_1","q34_1","q35_1","q36_1")
+data_B[vars_q29_36] <- lapply(
+  data_B[vars_q29_36],
+  function(x) {
+    x <- as.numeric(as.character(x))
+    x[is.na(x)] <- 0   
+    x
+  })
+#複選題的描述性統計
+q28_actor_vars <- data_B %>%
+  dplyr::select(q28_1, q28_2, q28_3, q28_4)
+q28_actor_freq <- colSums(q28_actor_vars == 1, na.rm = TRUE)
+q28_actor_desc <- data.frame(
+  行為類型 = names(q28_actor_freq),
+  人數 = q28_actor_freq,
+  百分比 = round(q28_actor_freq / nrow(data_B) * 100, 1)
+)
+q28_actor_desc
+
+q29_vars <- data %>%
+  dplyr::select(q29_1, q29_2, q29_3, q29_4, q29_5)
+q29_freq <- colSums(q29_vars == 1, na.rm = TRUE)
+q29_desc <- data.frame(
+  抵制原因 = names(q29_freq),
+  人數 = q29_freq,
+  百分比 = round(q29_freq / nrow(data1) * 100, 1)
+)
+q29_desc
+#建立因子分析資料集
+efa_A <- data_A[, c(
+  "q20_01_1","q20_02_1",
+  "q22_01_1","q22_02_1","q22_03_1","q22_04_1","q22_05_1",
+  "q23_01_1","q23_02_1","q23_03_1","q23_04_1","q23_05_1",
+  "q24_01_1","q24_02_1","q24_03_1","q24_04_1","q24_05_1",
+  "q25_01_1","q25_02_1","q25_03_1","q25_04_1",
+  "q26_01_1","q26_02_1","q26_03_1","q27_1"
+)]
+efa_B <- data_B[, c(
+  "q30_1","q31_1","q32_1","q33_1","q34_1","q35_1","q36_1"
+)]
+
+#轉換成數值型資料
+efa_A_num <- efa_A %>% mutate(across(everything(), as.numeric))
+efa_B_num <- efa_B %>% mutate(across(everything(), as.numeric))
+
+#檢查哪些變數適合做EFA(探索性因子分析)
+KMO(cor(efa_A_num, use="pairwise.complete.obs"))
+KMO(cor(efa_B_num, use="pairwise.complete.obs"))
+#bartlett's test
+bartlettA=cortest.bartlett(cor(efa_A_num),n=nrow(efa_A_num))
+print(bartlettA)
+bartlettB=cortest.bartlett(cor(efa_B_num),n=nrow(efa_B_num))
+print(bartlettB)
+#決定因子數
+fa.parallel(efa_A_num, fm = "pa", fa = "fa")
+fa.parallel(efa_B_num, fm = "pa", fa = "fa")
+
+fa_A <- fa(efa_A_num,nfactors = 5,rotate = "varimax",fm = "pa")
+print(fa_A$loadings, cutoff = 0.30)
+
+efa_A_final=efa_A%>%dplyr::select(-c("q27_1"))
+efa_A_final <- efa_A_final %>% mutate(across(everything(), as.numeric))
+fa.parallel(efa_A_final, fm = "pa", fa = "fa")
+fa_A_final <- fa(efa_A_final,nfactors = 5,rotate = "varimax",fm = "pa")
+print(fa_A_final$loadings, cutoff = 0.30)
+
+
+fa_B <- fa(efa_B_num,nfactors = 3,rotate = "varimax",fm = "pa")
+print(fa_B$loadings, cutoff = 0.30)
+
+efa_B_final=efa_B%>%dplyr::select(-c("q31_1"))
+efa_B_final <- efa_B_final %>% mutate(across(everything(), as.numeric))
+fa.parallel(efa_B_final, fm = "pa", fa = "fa")
+fa_B_final <- fa(efa_B_final,nfactors = 3,rotate = "varimax",fm = "pa")
+print(fa_B_final$loadings, cutoff = 0.30)
+
+# 計算因子分數
+scoresA <- factor.scores(efa_A_final, fa_A_final)$scores
+scoresB <- factor.scores(efa_B_final, fa_B_final)$scores
+
+# 標準化
+scoresA_scaled <- scale(scoresA)
+scoresB_scaled <- scale(scoresB)
+
+
+# K-means
+set.seed(123)
+wss_A <- sapply(1:10, function(k) kmeans(scoresA_scaled, k, nstart=25)$tot.withinss)
+wss_B <- sapply(1:10, function(k) kmeans(scoresB_scaled, k, nstart=25)$tot.withinss)
+plot(1:10, wss_A, type="b", pch=19, xlab="群數", ylab="群內平方和 (WSS)",main="Scree Plot(A組)")
+plot(1:10, wss_B, type="b", pch=19, xlab="群數", ylab="群內平方和 (WSS)",main="Scree Plot(B組)")
+km_A <- kmeans(scoresA_scaled, centers = 3, nstart = 25)
+km_B <- kmeans(scoresB_scaled, centers = 3, nstart = 25)
+# 分群結果
+table(km_A$cluster)
+table(km_B$cluster)
+#數據分組
+data_A_hm=aggregate(scoresA_scaled, by=list(cluster=km_A$cluster), mean)[,-1]
+data_B_hm=aggregate(scoresB_scaled, by=list(cluster=km_B$cluster), mean)[,-1]
+rownames(data_A_hm)=paste("Cluster", 1:3)
+rownames(data_B_hm)=paste("Cluster", 1:3)
+# 準備雷達圖函數
+draw_radar <- function(data, title) {
+  par(mar = c(5, 4, 4, 8)) 
+  plot_data <- rbind(rep(2, ncol(data)), rep(-2, ncol(data)), data)
+  cluster_colors <- c("#1B9E77", "#D95F02", "#7570B3")
+  radarchart(plot_data, axistype=1,
+             pcol = cluster_colors, 
+             pfcol = scales::alpha(cluster_colors, 0.3), 
+             plwd = 2,
+             cglcol = "grey", cglty = 1, axislabcol = "grey", 
+             caxislabels = seq(-2, 2, 1), cglwd = 0.8,
+             vlcex = 0.8, title = title)
+  legend(x = 1.25, y = 1, 
+         legend = rownames(data), 
+         title = "分群結果",
+         bty = "n", pch = 20, 
+         col = cluster_colors, 
+         text.col = "black", 
+         cex = 0.9, pt.cex = 1.5,
+         xpd = TRUE) 
+}
+# 執行繪圖
+draw_radar(data_A_hm, "A組分群特徵輪廓")
+draw_radar(data_B_hm, "B組分群特徵輪廓")
+##
+data2=data1%>%dplyr::select(c("q16","q17_01","q17_02","q18","q19_01","q19_02","q38_01_1","q38_02_1","q39_1"))
+data3=data2%>%
+  mutate(
+    life_sat=as.numeric(q38_01_1),
+    social_sat=as.numeric(q38_02_1),
+    happy=as.numeric(q39_1)
+   )
+data3 <- data3 %>%
+  mutate(
+    q16 = ifelse(is.na(q16), 2, q16),
+    q18 = ifelse(is.na(q18), 2, q18)
+  )
+data3 <- data3 %>%
+  mutate(
+    prank_type = case_when(
+      q18 == 1 ~ 2,        
+      q16 == 1 ~ 1,        
+      TRUE ~ 0),
+    prank_type = factor(
+      prank_type,
+      levels = c(0, 1, 2),
+      labels = c("無惡搞經驗","不傷害型惡搞","傷害型惡搞")
+    )
+  )
+table(data3$prank_type,useNA ="ifany")
+psych::alpha(data3[,c("life_sat","social_sat","happy")])
+data3 <- data3 %>%
+  mutate(wellbeing = rowMeans(
+    dplyr::select(., life_sat, social_sat, happy),
+    na.rm = TRUE
+  ))
+#多元線性回歸
+model1 <- lm(wellbeing ~ prank_type, data = data3)
+summary(model1)
+qqnorm(residuals(model1))
+qqline(residuals(model1))
+#MANOVA
+mat <- as.matrix(data3[, c("life_sat", "social_sat", "happy")])
+mshapiro_test(mat)
+boxM(data3[, c("life_sat", "social_sat", "happy")], data3$prank_type)
+cor_matrix <- cor(data3[, c("life_sat", "social_sat", "happy")], use = "complete.obs")
+print(cor_matrix)
+manova_model <- manova(
+  cbind(life_sat, social_sat, happy) ~ prank_type,
+  data = data3)
+summary(manova_model)
+
